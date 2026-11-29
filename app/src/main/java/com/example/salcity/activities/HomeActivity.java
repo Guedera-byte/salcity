@@ -58,6 +58,8 @@ import com.google.android.libraries.places.api.net.FetchPlaceRequest;
 import com.google.android.libraries.places.api.net.FetchPlaceResponse;
 import com.google.android.libraries.places.api.net.PlacesClient;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.example.salcity.model.HomeConfig;
+import com.example.salcity.model.CoordenadasSalvador;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -65,10 +67,6 @@ import android.util.Log;
 
 /** Home SalCity: interface, navegação e mapa. Sem dependência de serviços do back-end. */
 public class HomeActivity extends AppCompatActivity implements OnMapReadyCallback {
-    // Coordenadas aproximadas do centro de Salvador (BA).
-    private static final LatLng SALVADOR = new LatLng(-12.9714, -38.5014);
-    // Nível de aproximação inicial da câmera do Google Maps.
-    private static final float ZOOM_INICIAL = 12.5f;
     // Referência recebida no callback onMapReady(); pode ser nula antes do carregamento.
     private GoogleMap googleMap;
     // Campo de busca visual da Home (pesquisa local de demonstração).
@@ -80,7 +78,7 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
     private ArrayList<String> temasAtivos = new ArrayList<>();
     private String regiaoAtiva = "Toda Salvador";
     private String transporteAtivo = null;
-    private int orcamentoMin = 0, orcamentoMax = 500;
+    private int orcamentoMin = HomeConfig.ORCAMENTO_MIN_PADRAO, orcamentoMax = HomeConfig.ORCAMENTO_MAX_PADRAO;
 
     // Recebe o resultado sem recriar a Home nem abrir a tela de roteiros.
     private final ActivityResultLauncher<Intent> resultadoFiltros =
@@ -92,8 +90,8 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
                 regiaoAtiva = dados.getStringExtra("localizacao");
                 if (regiaoAtiva == null) regiaoAtiva = "Toda Salvador";
                 transporteAtivo = dados.getStringExtra("transporte");
-                orcamentoMin = dados.getIntExtra("orcamento_min", 0);
-                orcamentoMax = dados.getIntExtra("orcamento_max", 500);
+                orcamentoMin = dados.getIntExtra("orcamento_min", HomeConfig.ORCAMENTO_MIN_PADRAO);
+                orcamentoMax = dados.getIntExtra("orcamento_max", HomeConfig.ORCAMENTO_MAX_PADRAO);
                 Toast.makeText(this,
                         "Filtros salvos. Serão aplicados com os dados do back-end.",
                         Toast.LENGTH_SHORT).show();
@@ -298,19 +296,18 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
         String busca = campoPesquisaHome.getText().toString().trim();
         if (busca.isEmpty()) { campoPesquisaHome.setError("Digite um local"); return; }
         if (googleMap == null) { Toast.makeText(this, "Mapa indisponível", Toast.LENGTH_SHORT).show(); return; }
-        String termo = busca.toLowerCase(java.util.Locale.ROOT);
-        if (termo.contains("pelourinho")) focarLocal(new LatLng(-12.9718, -38.5108));
-        else if (termo.contains("farol") || termo.contains("barra")) focarLocal(new LatLng(-13.0107, -38.5328));
-        else if (termo.contains("mercado") || termo.contains("modelo")) focarLocal(new LatLng(-12.9737, -38.5133));
+            String termo = busca.toLowerCase(java.util.Locale.ROOT);
+        if (termo.contains(HomeConfig.TERMO_PELOURINHO)) focarLocal(CoordenadasSalvador.PELOURINHO);
+        else if (termo.contains(HomeConfig.TERMO_FAROL) || termo.contains(HomeConfig.TERMO_BARRA)) focarLocal(CoordenadasSalvador.FAROL_BARRA);
+        else if (termo.contains(HomeConfig.TERMO_MERCADO) || termo.contains(HomeConfig.TERMO_MODELO)) focarLocal(CoordenadasSalvador.MERCADO_MODELO);
         else Toast.makeText(this, "Busca demonstrativa: tente Pelourinho, Farol ou Mercado Modelo", Toast.LENGTH_LONG).show();
-    }
-
+       }
     /**
      * Move a câmera até uma coordenada (não adiciona marcadores).
      * @param local coordenada geográfica do destino.
      */
-    private void focarLocal(LatLng local) {
-        googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(local, 15f));
+       private void focarLocal(LatLng local) {
+        googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(local, HomeConfig.ZOOM_FOCO));
     }
 
     /** Inicializa o SupportMapFragment mantido com o ID original mapHome. */
@@ -337,16 +334,18 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
         googleMap.setOnPoiClickListener(this::abrirDetalhesLocal);
     }
 
-    /** Retorna a câmera ao centro de Salvador; ignora toque se mapa indisponível. */
-    private void centralizarMapaSalvador() {
-        if (googleMap != null) googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(SALVADOR, ZOOM_INICIAL));
-    }
-
     /** Só ativa a camada de localização com permissão concedida. */
     private void solicitarLocalizacao() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             ativarMinhaLocalizacao();
-        else permissaoLocalizacao.launch(Manifest.permission.ACCESS_FINE_LOCATION);
+        } else {
+            permissaoLocalizacao.launch(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+    }
+
+    /** Retorna a câmera ao centro de Salvador; ignora toque se mapa indisponível. */
+    private void centralizarMapaSalvador() {
+        if (googleMap != null) googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(HomeConfig.SALVADOR_CENTRO, HomeConfig.ZOOM_INICIAL));
     }
 
     /**
