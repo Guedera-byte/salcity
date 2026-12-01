@@ -17,9 +17,7 @@ package com.example.salcity.data;
  * =====================================================
  */
 public final class ItemCalendario {
-
     public enum Tipo { ROTEIRO, EVENTO }
-
     public final String chave;
     public final Tipo tipo;
     public final String titulo;
@@ -27,18 +25,19 @@ public final class ItemCalendario {
     public final String nomeImagem;
     public final boolean favorito;
 
-    public ItemCalendario(String chave,
-                          Tipo tipo,
-                          String titulo,
-                          String subtitulo,
-                          String nomeImagem,
-                          boolean favorito) {
-        this.chave = chave;
-        this.tipo = tipo;
-        this.titulo = titulo;
-        this.subtitulo = subtitulo;
-        this.nomeImagem = nomeImagem;
-        this.favorito = favorito;
+    public ItemCalendario(
+            String chave,
+            Tipo tipo,
+            String titulo,
+            String subtitulo,
+            String nomeImagem,
+            boolean favorito) {
+            this.chave = chave;
+            this.tipo = tipo;
+            this.titulo = titulo;
+            this.subtitulo = subtitulo;
+            this.nomeImagem = nomeImagem;
+            this.favorito = favorito;
     }
 
     // Devolve uma cópia com o estado de favorito alterado.
