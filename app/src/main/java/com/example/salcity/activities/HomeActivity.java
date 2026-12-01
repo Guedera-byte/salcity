@@ -7,15 +7,13 @@ package com.example.salcity.activities;
  * Arquivo: app/src/main/java/com/example/salcity/activities/HomeActivity.java
  * Finalidade: controlar a Home desenhada em activity_home.xml.
  *
- * RESPONSABILIDADES:
- *  1) Exibir Google Maps centralizado em Salvador;
- *  2) Abrir Filtros, Calendário, Meus Roteiros e Criar Roteiro;
- *  3) Abrir Perfil e, pelo menu Perfil, Calendário / Sair;
- *  4) Realizar busca DEMONSTRATIVA por três pontos turísticos
- *     (apenas move a câmera; não há mais marcadores/pins);
- *  5) Solicitar permissão de localização somente após toque;
- *  6) Abrir um pop-up (BottomSheet) com os detalhes de qualquer
- *     local nativo do Google Maps tocado, sem trocar de tela.
+ * RESPONSABILIDADE (após refatoração): porta de entrada da Home.
+ * Liga os botões às telas e DELEGA o restante:
+ *  - Google Maps e localização ........ home/MapaController
+ *  - Places + pop-up de detalhes ...... home/DetalhesLocalSheet
+ *  - Busca demonstrativa por nome ..... home/BuscaLocalService
+ *  - Filtros recebidos ................ home/FiltrosState
+ *  - Constantes e coordenadas ......... model/HomeConfig, model/CoordenadasSalvador
  *
  * IMPORTANTE: não altera autenticação nem bibliotecas do colega.
  * Requer: ConfirmacaoSaida.java, Activities já existentes,
@@ -26,72 +24,40 @@ package com.example.salcity.activities;
  * =============================================================
  */
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.PopupMenu;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import com.example.salcity.R;
-import com.google.android.gms.maps.CameraUpdateFactory;
-import com.google.android.gms.maps.GoogleMap;
-import com.google.android.gms.maps.OnMapReadyCallback;
-import com.google.android.gms.maps.SupportMapFragment;
+import com.example.salcity.home.BuscaLocalService;
+import com.example.salcity.home.DetalhesLocalSheet;
+import com.example.salcity.home.FiltrosState;
+import com.example.salcity.home.MapaController;
 import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.PointOfInterest;
-import com.google.android.libraries.places.api.Places;
-import com.google.android.libraries.places.api.model.Place;
-import com.google.android.libraries.places.api.net.FetchPlaceRequest;
-import com.google.android.libraries.places.api.net.FetchPlaceResponse;
-import com.google.android.libraries.places.api.net.PlacesClient;
-import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.example.salcity.model.HomeConfig;
-import com.example.salcity.model.CoordenadasSalvador;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import android.util.Log;
+import android.Manifest;
 
-/** Home SalCity: interface, navegação e mapa. Sem dependência de serviços do back-end. */
-public class HomeActivity extends AppCompatActivity implements OnMapReadyCallback {
-    // Referência recebida no callback onMapReady(); pode ser nula antes do carregamento.
-    private GoogleMap googleMap;
+/** Home SalCity: interface e navegação. Sem dependência de serviços do back-end. */
+public class HomeActivity extends AppCompatActivity {
     // Campo de busca visual da Home (pesquisa local de demonstração).
     private EditText campoPesquisaHome;
-    // Cliente do Places SDK, usado para buscar os detalhes dos locais tocados.
-    private PlacesClient placesClient;
 
-    // Filtros recebidos da tela de filtros (serão aplicados com os dados do back-end).
-    private ArrayList<String> temasAtivos = new ArrayList<>();
-    private String regiaoAtiva = "Toda Salvador";
-    private String transporteAtivo = null;
-    private int orcamentoMin = HomeConfig.ORCAMENTO_MIN_PADRAO, orcamentoMax = HomeConfig.ORCAMENTO_MAX_PADRAO;
+    private final FiltrosState filtros = new FiltrosState();
+    private final BuscaLocalService buscaLocal = new BuscaLocalService();
+    private MapaController mapa;
+    private DetalhesLocalSheet detalhesLocal;
 
     // Recebe o resultado sem recriar a Home nem abrir a tela de roteiros.
     private final ActivityResultLauncher<Intent> resultadoFiltros =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), resultado -> {
                 if (resultado.getResultCode() != Activity.RESULT_OK || resultado.getData() == null) return;
-                Intent dados = resultado.getData();
-                ArrayList<String> temas = dados.getStringArrayListExtra("temas");
-                temasAtivos = temas == null ? new ArrayList<>() : temas;
-                regiaoAtiva = dados.getStringExtra("localizacao");
-                if (regiaoAtiva == null) regiaoAtiva = "Toda Salvador";
-                transporteAtivo = dados.getStringExtra("transporte");
-                orcamentoMin = dados.getIntExtra("orcamento_min", HomeConfig.ORCAMENTO_MIN_PADRAO);
-                orcamentoMax = dados.getIntExtra("orcamento_max", HomeConfig.ORCAMENTO_MAX_PADRAO);
+                filtros.atualizarDe(resultado.getData());
                 Toast.makeText(this,
                         "Filtros salvos. Serão aplicados com os dados do back-end.",
                         Toast.LENGTH_SHORT).show();
@@ -100,7 +66,7 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
     // Solicita a permissão somente quando o usuário toca em "Minha localização".
     private final ActivityResultLauncher<String> permissaoLocalizacao =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), concedida -> {
-                if (concedida) ativarMinhaLocalizacao();
+                if (concedida) mapa.ativarMinhaLocalizacao();
                 else Toast.makeText(this, "Permissão de localização não concedida", Toast.LENGTH_SHORT).show();
             });
 
@@ -111,89 +77,11 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_home);
-        inicializarPlaces();
+        detalhesLocal = new DetalhesLocalSheet(this);
+        mapa = new MapaController(this, detalhesLocal::abrir);
+        detalhesLocal.inicializarPlaces();
         configurarEventos();
-        inicializarMapa();
-    }
-
-    /** Inicializa o Places SDK reutilizando a chave de API declarada no AndroidManifest. */
-    private void inicializarPlaces() {
-        try {
-            ApplicationInfo info = getPackageManager()
-                    .getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA);
-            Bundle meta = info.metaData;
-            String chave = meta == null ? null : meta.getString("com.google.android.geo.API_KEY");
-            if (chave == null || chave.isEmpty()) {
-                throw new IllegalStateException("Chave da API não encontrada no manifest");
-            }
-            if (!Places.isInitialized()) Places.initializeWithNewPlacesApiEnabled(getApplicationContext(), chave);
-            placesClient = Places.createClient(this);
-        } catch (Exception e) {
-            Toast.makeText(this, "Não foi possível iniciar o Places", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    /**
-     * Abre um pop-up (BottomSheet) com os detalhes do local tocado, sem sair da Home.
-     * @param poi local nativo do Google Maps que o usuário tocou.
-     */
-    private void abrirDetalhesLocal(PointOfInterest poi) {
-        BottomSheetDialog dialogo = new BottomSheetDialog(this);
-        View conteudo = getLayoutInflater().inflate(R.layout.local_desc, null);
-        dialogo.setContentView(conteudo);
-
-        TextView nome = conteudo.findViewById(R.id.txtNomeLocal);
-        ProgressBar progresso = conteudo.findViewById(R.id.progressLocal);
-        nome.setText(poi.name);
-        dialogo.show();
-
-        if (placesClient == null) { progresso.setVisibility(View.GONE); return; }
-
-        List<Place.Field> campos = Arrays.asList(
-                Place.Field.NAME,
-                Place.Field.ADDRESS,
-                Place.Field.RATING,
-                Place.Field.USER_RATINGS_TOTAL,
-                Place.Field.OPENING_HOURS,
-                Place.Field.PHONE_NUMBER,
-                Place.Field.WEBSITE_URI,
-                Place.Field.EDITORIAL_SUMMARY);
-
-        placesClient.fetchPlace(FetchPlaceRequest.newInstance(poi.placeId, campos))
-                .addOnSuccessListener(resposta -> {
-                    progresso.setVisibility(View.GONE);
-                    Place p = resposta.getPlace();
-
-                    preencher(conteudo, R.id.txtDescricaoLocal, p.getEditorialSummary());
-                    preencher(conteudo, R.id.txtEnderecoLocal,
-                            p.getAddress() == null ? null : "📍 " + p.getAddress());
-                    if (p.getRating() != null) {
-                        int total = p.getUserRatingsTotal() == null ? 0 : p.getUserRatingsTotal();
-                        preencher(conteudo, R.id.txtNotaLocal,
-                                "⭐ " + p.getRating() + " (" + total + " avaliações)");
-                    }
-                    if (p.getOpeningHours() != null && !p.getOpeningHours().getWeekdayText().isEmpty()) {
-                        preencher(conteudo, R.id.txtHorarioLocal,
-                                "🕒 " + TextUtils.join("\n", p.getOpeningHours().getWeekdayText()));
-                    }
-                    preencher(conteudo, R.id.txtTelefoneLocal,
-                            p.getPhoneNumber() == null ? null : "📞 " + p.getPhoneNumber());
-                    preencher(conteudo, R.id.txtSiteLocal,
-                            p.getWebsiteUri() == null ? null : p.getWebsiteUri().toString());
-                })
-                .addOnFailureListener(e -> {
-                    progresso.setVisibility(View.GONE);
-                    Log.e("SalCity", "Falha ao buscar local: " + e.getMessage(), e);
-                    Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                });
-    }
-
-    /** Mostra o TextView apenas quando há conteúdo para exibir. */
-    private void preencher(View raiz, int idTextView, String texto) {
-        if (texto == null || texto.trim().isEmpty()) return;
-        TextView tv = raiz.findViewById(idTextView);
-        tv.setText(texto);
-        tv.setVisibility(View.VISIBLE);
+        mapa.inicializar();
     }
 
     /** Liga os elementos do XML aos destinos já existentes no projeto. */
@@ -204,7 +92,7 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
         findViewById(R.id.btnCalendarioHome).setOnClickListener(v -> abrirCalendario());
         findViewById(R.id.btnMeusRoteirosHome).setOnClickListener(v -> abrirMeusRoteiros());
         findViewById(R.id.btnCriarRoteiroHome).setOnClickListener(v -> abrirCriarNovoRoteiro());
-        findViewById(R.id.btnCentralizarHome).setOnClickListener(v -> centralizarMapaSalvador());
+        findViewById(R.id.btnCentralizarHome).setOnClickListener(v -> mapa.centralizarSalvador());
         findViewById(R.id.btnMinhaLocalizacaoHome).setOnClickListener(v -> solicitarLocalizacao());
 
         // Abre a tela de perfil do usuário.
@@ -295,70 +183,18 @@ public class HomeActivity extends AppCompatActivity implements OnMapReadyCallbac
     private void pesquisarLocal() {
         String busca = campoPesquisaHome.getText().toString().trim();
         if (busca.isEmpty()) { campoPesquisaHome.setError("Digite um local"); return; }
-        if (googleMap == null) { Toast.makeText(this, "Mapa indisponível", Toast.LENGTH_SHORT).show(); return; }
-            String termo = busca.toLowerCase(java.util.Locale.ROOT);
-        if (termo.contains(HomeConfig.TERMO_PELOURINHO)) focarLocal(CoordenadasSalvador.PELOURINHO);
-        else if (termo.contains(HomeConfig.TERMO_FAROL) || termo.contains(HomeConfig.TERMO_BARRA)) focarLocal(CoordenadasSalvador.FAROL_BARRA);
-        else if (termo.contains(HomeConfig.TERMO_MERCADO) || termo.contains(HomeConfig.TERMO_MODELO)) focarLocal(CoordenadasSalvador.MERCADO_MODELO);
+        if (!mapa.estaPronto()) { Toast.makeText(this, "Mapa indisponível", Toast.LENGTH_SHORT).show(); return; }
+        LatLng destino = buscaLocal.buscar(busca);
+        if (destino != null) mapa.focarLocal(destino);
         else Toast.makeText(this, "Busca demonstrativa: tente Pelourinho, Farol ou Mercado Modelo", Toast.LENGTH_LONG).show();
-       }
-    /**
-     * Move a câmera até uma coordenada (não adiciona marcadores).
-     * @param local coordenada geográfica do destino.
-     */
-       private void focarLocal(LatLng local) {
-        googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(local, HomeConfig.ZOOM_FOCO));
-    }
-
-    /** Inicializa o SupportMapFragment mantido com o ID original mapHome. */
-    private void inicializarMapa() {
-        SupportMapFragment fragment = (SupportMapFragment) getSupportFragmentManager().findFragmentById(R.id.mapHome);
-        if (fragment != null) fragment.getMapAsync(this);
-        else Toast.makeText(this, "Componente do mapa não encontrado", Toast.LENGTH_LONG).show();
-    }
-
-    /**
-     * Callback chamado pelo SDK quando o objeto GoogleMap está disponível.
-     * Não garante, sozinho, que os blocos visuais do mapa foram baixados.
-     * @param map mapa retornado pelo Google Maps SDK.
-     */
-    @Override public void onMapReady(@NonNull GoogleMap map) {
-        googleMap = map;
-        centralizarMapaSalvador();
-        googleMap.getUiSettings().setZoomGesturesEnabled(true);
-        googleMap.getUiSettings().setScrollGesturesEnabled(true);
-        googleMap.getUiSettings().setRotateGesturesEnabled(true);
-        googleMap.getUiSettings().setMyLocationButtonEnabled(false);
-
-        // Toque em qualquer local nativo do Google Maps (restaurantes, pontos turísticos etc.).
-        googleMap.setOnPoiClickListener(this::abrirDetalhesLocal);
     }
 
     /** Só ativa a camada de localização com permissão concedida. */
     private void solicitarLocalizacao() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            ativarMinhaLocalizacao();
+        if (mapa.temPermissaoLocalizacao()) {
+            mapa.ativarMinhaLocalizacao();
         } else {
             permissaoLocalizacao.launch(Manifest.permission.ACCESS_FINE_LOCATION);
         }
     }
-
-    /** Retorna a câmera ao centro de Salvador; ignora toque se mapa indisponível. */
-    private void centralizarMapaSalvador() {
-        if (googleMap != null) googleMap.animateCamera(CameraUpdateFactory.newLatLngZoom(HomeConfig.SALVADOR_CENTRO, HomeConfig.ZOOM_INICIAL));
-    }
-
-    /**
-     * Habilita o ponto azul da localização somente após confirmar permissão.
-     * A localização depende dos serviços de localização do dispositivo.
-     */
-    @SuppressWarnings("MissingPermission")
-    private void ativarMinhaLocalizacao() {
-        if (googleMap == null) return;
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
-        googleMap.setMyLocationEnabled(true);
-        // O botão nativo fica oculto; o ponto azul indica a localização, quando disponível.
-        Toast.makeText(this, "Localização ativada no mapa", Toast.LENGTH_SHORT).show();
-    }
 }
-
