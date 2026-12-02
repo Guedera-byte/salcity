@@ -1,0 +1,46 @@
+
+name: SalCity - Analise Estatica PMD
+
+on:
+  push:
+    branches:
+      - master
+      - feature/pmd-quality-integration
+
+  pull_request:
+    branches:
+      - master
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pmd:
+    name: Analise de Qualidade do Codigo
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Permissao do Gradle Wrapper
+        run: chmod +x gradlew
+
+      - name: Executar analise estatica PMD
+        run: ./gradlew :app:pmdSalCity
+
+      - name: Disponibilizar relatorios PMD
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-pmd
+          path: app/build/reports/pmd/
+          if-no-files-found: error
