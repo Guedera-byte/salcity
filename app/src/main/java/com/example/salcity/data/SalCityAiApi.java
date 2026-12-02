@@ -39,6 +39,11 @@ public final class SalCityAiApi {
         post("/itineraries/generate", selecao, callback);
     }
 
+    // Cadastro de usuário: o backend grava em "usuario" e "consentimento".
+    public static void registrarUsuario(JSONObject dados, Callback callback) {
+        post("/auth/register", dados, callback);
+    }
+
     private static void post(String path, JSONObject payload, Callback callback) {
         EXECUTOR.execute(() -> {
             HttpURLConnection connection = null;

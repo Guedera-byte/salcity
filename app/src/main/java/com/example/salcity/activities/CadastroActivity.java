@@ -19,12 +19,8 @@ package com.example.salcity.activities;
  * 6. Configurar links dos documentos legais.
  * 7. Controlar a navegação para o login.
  *
- * IMPORTANTE:
- * Ainda não existe banco de dados: o cadastro usa o
- * UsuarioRepositoryProvisorio, que valida e responde
- * sucesso, mas NÃO cria conta de verdade.
- * Ao criar o banco, troque a implementação do
- * UsuarioRepository no onCreate().
+ * O cadastro é enviado ao backend (POST /auth/register)
+ * por meio do UsuarioRepositoryApi; o banco fica no servidor.
  * =====================================================
  */
 
@@ -50,7 +46,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.salcity.R;
 import com.example.salcity.data.UsuarioRepository;
-import com.example.salcity.data.UsuarioRepositoryProvisorio;
+import com.example.salcity.data.UsuarioRepositoryApi;
 import com.example.salcity.data.ValidadorCadastro;
 
 public class CadastroActivity extends AppCompatActivity {
@@ -124,10 +120,9 @@ public class CadastroActivity extends AppCompatActivity {
         // Carrega o layout da tela de cadastro.
         setContentView(R.layout.activity_cadastro);
 
-        // Camada de dados PROVISÓRIA: não grava nada (ainda não há banco).
-        // Quando o banco existir, troque por:
-        // new UsuarioRepositoryRoom(AppDatabase.getInstance(this).usuarioDao())
-        usuarioRepository = new UsuarioRepositoryProvisorio();
+        // Camada de dados REAL: envia o cadastro ao backend SalCity,
+        // que grava o usuário no banco do servidor.
+        usuarioRepository = new UsuarioRepositoryApi();
 
         // Localiza os componentes XML.
         inicializarComponentes();
@@ -329,7 +324,7 @@ public class CadastroActivity extends AppCompatActivity {
      * 7. Aceitação dos termos.
      *
      * Depois de validar, os dados são enviados ao
-     * UsuarioRepository (hoje a versão provisória, sem banco).
+     * UsuarioRepository (UsuarioRepositoryApi).
      */
 
     private void validarCadastro() {
