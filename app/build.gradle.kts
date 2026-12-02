@@ -1,6 +1,8 @@
 import java.util.Properties
+import org.gradle.api.plugins.quality.Pmd
 plugins {
     alias(libs.plugins.android.application)
+    id("pmd")
 }
 // =====================================================
 // SALCITY - CONFIGURAÇÃO DO GOOGLE MAPS
@@ -127,4 +129,59 @@ dependencies {
     // Maps
         implementation("com.google.android.libraries.places:places:4.1.0")
         implementation("com.google.android.material:material:1.12.0")
+}
+
+
+// =====================================================
+// SALCITY - GARANTIA DA QUALIDADE DE SOFTWARE
+// ANALISE ESTATICA DE CODIGO COM PMD
+// =====================================================
+
+pmd {
+    toolVersion = "7.24.0"
+
+    // As violacoes nao interrompem a compilacao.
+    isIgnoreFailures = true
+
+    // Exibe os resultados da analise.
+    isConsoleOutput = true
+
+    // Conjuntos de regras de qualidade.
+    ruleSets = listOf(
+        "category/java/bestpractices.xml",
+        "category/java/errorprone.xml",
+        "category/java/design.xml"
+    )
+}
+
+// Tarefa personalizada de analise estatica.
+tasks.register<Pmd>("pmdSalCity") {
+
+    group = "verification"
+
+    description = "Executa a analise estatica do codigo Java do SalCity."
+
+    // Arquivos Java que serao analisados.
+    setSource(fileTree("src/main/java") {
+        include("**/*.java")
+    })
+
+    classpath = files()
+
+    setIgnoreFailures(true)
+    isConsoleOutput = true
+
+    // Relatorios de qualidade de software.
+    reports {
+        html.required.set(true)
+        xml.required.set(true)
+
+        html.outputLocation.set(
+            layout.buildDirectory.file("reports/pmd/pmdSalCity.html")
+        )
+
+        xml.outputLocation.set(
+            layout.buildDirectory.file("reports/pmd/pmdSalCity.xml")
+        )
+    }
 }
