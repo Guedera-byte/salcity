@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import bcrypt from 'bcryptjs';
 
-const PASTA = path.dirname(fileURLToPath(import.meta.url));
-const DB_PATH = process.env.DB_PATH || path.join(PASTA, 'db', 'salcity.db');
+// Este arquivo fica em backend/src/routes/; a pasta do backend é duas acima.
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const DB_PATH = process.env.DB_PATH || path.join(RAIZ, 'db', 'salcity.db');
 const REGEX_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MIN_SENHA = 8;
 const MAX_SENHA = 72; // limite do bcrypt
@@ -18,7 +19,7 @@ const MAX_SENHA = 72; // limite do bcrypt
 const db = new Database(DB_PATH);
 db.pragma('foreign_keys = ON');   // sem isso, FKs e ON DELETE CASCADE não funcionam
 db.pragma('busy_timeout = 5000');
-db.exec(fs.readFileSync(path.join(PASTA, 'db', 'schema.sql'), 'utf8')); // idempotente
+db.exec(fs.readFileSync(path.join(RAIZ, 'db', 'schema.sql'), 'utf8')); // idempotente
 
 const inserirUsuario = db.prepare('INSERT INTO usuario (nome, email, senha_hash) VALUES (?, ?, ?)');
 const inserirConsentimento = db.prepare(
