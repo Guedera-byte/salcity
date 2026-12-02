@@ -4,8 +4,7 @@ name: SalCity - Analise Estatica PMD
 on:
   push:
     branches:
-      - master
-      - feature/pmd-quality-integration
+      - '**'
 
   pull_request:
     branches:
